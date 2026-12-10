@@ -3256,10 +3256,10 @@ node-cron@^4.6.0:
   resolved "https://registry.yarnpkg.com/node-cron/-/node-cron-4.6.0.tgz#5c854d4aeebade26cf6df79a795e8a4bae47583f"
   integrity sha512-Si/bzYiKRHOB8/a99T2+SDGN582ONDMSTlJr5oCkT6GtnqPjZ2s10eoQRYkW9ZHwjVxONL+W8Fb+qR0AHMQsdg==
 
-node-dependency-injection@4.3.4:
-  version "4.3.4"
-  resolved "https://registry.yarnpkg.com/node-dependency-injection/-/node-dependency-injection-4.3.4.tgz#7be616f08178256310bd4223e96b01b14c763cae"
-  integrity sha512-B2Wcwwjtd+Lcuo0yEns3e9YpCMjguNC2t3VtC1wYZPnVNDgud9cua0NmzHrhmv7j4+x6U5CeWcJlI0AAQ0G3eA==
+node-dependency-injection@4.3.5:
+  version "4.3.5"
+  resolved "https://registry.yarnpkg.com/node-dependency-injection/-/node-dependency-injection-4.3.5.tgz#99fb8714de1b90de7122f9d146949c41ab1f19ea"
+  integrity sha512-zfWXAiCSAUvCndICwm/3QPMORSder5Gv4NRPIBLuTxDcnfRth1W/XrzNGXOkjbabfeoZx41I6P19mmn6oO134w==
   dependencies:
     "@babel/runtime" "^7.26.10"
     "@typescript-eslint/typescript-estree" "^5.23.0"
