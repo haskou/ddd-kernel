@@ -4,24 +4,28 @@ import { AbstractServiceError } from './errors/AbstractServiceError.js';
 import { CircularServiceReferenceError } from './errors/CircularServiceReferenceError.js';
 import { PrivateServiceError } from './errors/PrivateServiceError.js';
 import { ServiceNotFoundError } from './errors/ServiceNotFoundError.js';
+import { ServiceAliasChain } from './ServiceAliasChain.js';
 import { ServiceDefinitionArguments } from './ServiceDefinitionArguments.js';
 import { ServiceReference } from './ServiceReference.js';
 
 /**
  * Builds service instances on demand and caches shared ones.
  *
- * Aliases are followed a single hop and constructor arguments are resolved in
+ * Aliases are followed to the service they finally name and constructor
+ * arguments are resolved in
  * declaration order, followed by the arguments of the abstract parent.
  */
 export class ServiceInstanceResolver {
+  readonly #aliasChain: ServiceAliasChain;
   readonly #arguments: ServiceDefinitionArguments;
   readonly #resolutionPath: string[] = [];
 
   constructor(
     private readonly definitions: ReadonlyMap<string, ServiceDefinition>,
-    private readonly aliases: ReadonlyMap<string, string>,
+    aliases: ReadonlyMap<string, string>,
     private readonly instances: Map<string, unknown>,
   ) {
+    this.#aliasChain = new ServiceAliasChain(definitions, aliases);
     this.#arguments = new ServiceDefinitionArguments(definitions);
   }
 
@@ -92,7 +96,7 @@ export class ServiceInstanceResolver {
       return argument;
     }
 
-    if (argument.nullable && !this.definitions.has(argument.id)) {
+    if (argument.nullable && !this.#aliasChain.isRegistered(argument.id)) {
       return null;
     }
 
@@ -100,7 +104,7 @@ export class ServiceInstanceResolver {
   }
 
   public resolve(serviceId: string, asDependency = false): unknown {
-    const targetId = this.aliases.get(serviceId) ?? serviceId;
+    const targetId = this.#aliasChain.target(serviceId);
     const definition = this.getResolvableDefinition(targetId, asDependency);
 
     if (definition.synthetic) {

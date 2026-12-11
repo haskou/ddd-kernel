@@ -123,16 +123,76 @@ test('validates references of non-lazy services on compile', async () => {
   assert.throws(() => lazyService.get('Repository'), ServiceNotFoundError);
 });
 
-test('follows aliases a single hop', async () => {
+test('follows aliases to the service they finally name', async () => {
   const container = new ServiceContainer();
 
   container.register('SystemClock', Clock);
+  container.register('Clock', Clock).abstract = true;
   container.setAlias('Clock', 'SystemClock');
   container.setAlias('Time', 'Clock');
+  container
+    .register('Repository', Repository)
+    .addArgument(new ServiceReference('Time'));
   await container.compile();
 
-  assert.ok(container.get('Clock') instanceof Clock);
-  assert.throws(() => container.get('Time'), ServiceNotFoundError);
+  assert.ok(container.get('Time') instanceof Clock);
+  assert.equal(container.get('Repository').clock, container.get('Clock'));
+});
+
+test('rejects alias cycles', async () => {
+  const container = new ServiceContainer();
+
+  container.setAlias('Clock', 'Time');
+  container.setAlias('Time', 'Clock');
+  container
+    .register('Repository', Repository)
+    .addArgument(new ServiceReference('Clock'));
+
+  await assert.rejects(container.compile(), {
+    message: /Clock -> Time -> Clock/,
+    name: 'CircularServiceReferenceError',
+  });
+});
+
+test('appends the arguments of every abstract ancestor', async () => {
+  class AuditedFinder {
+    constructor(clock) {
+      this.clock = clock;
+    }
+  }
+
+  const container = new ServiceContainer();
+
+  container.register('Clock', Clock);
+  container
+    .register('BaseService', Repository)
+    .addArgument(new ServiceReference('Clock'), true).abstract = true;
+
+  const auditedService = container.register('AuditedService', Repository);
+
+  auditedService.abstract = true;
+  auditedService.parent = 'BaseService';
+  container.register('AuditedFinder', AuditedFinder).parent = 'AuditedService';
+  await container.compile();
+
+  assert.equal(container.get('AuditedFinder').clock, container.get('Clock'));
+});
+
+test('rejects inheritance cycles', async () => {
+  const container = new ServiceContainer();
+  const first = container.register('First', Repository);
+  const second = container.register('Second', Repository);
+
+  first.abstract = true;
+  first.parent = 'Second';
+  second.abstract = true;
+  second.parent = 'First';
+  container.register('Child', Repository).parent = 'First';
+
+  await assert.rejects(container.compile(), {
+    message: /First -> Second -> First/,
+    name: 'CircularServiceReferenceError',
+  });
 });
 
 test('appends abstract parent arguments to child arguments', async () => {
@@ -191,6 +251,19 @@ test('resolves missing nullable references to null', async () => {
   await container.compile();
 
   assert.equal(container.get('Repository').clock, null);
+});
+
+test('resolves nullable references through aliases', async () => {
+  const container = new ServiceContainer();
+
+  container.register('SystemClock', Clock);
+  container.setAlias('Clock', 'SystemClock');
+  container
+    .register('Repository', Repository)
+    .addArgument(new ServiceReference('Clock', true));
+  await container.compile();
+
+  assert.equal(container.get('Repository').clock, container.get('SystemClock'));
 });
 
 test('injects private services but does not expose them', async () => {

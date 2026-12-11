@@ -3,6 +3,7 @@ import type { ServiceDefinition } from './ServiceDefinition.js';
 import { AbstractServiceError } from './errors/AbstractServiceError.js';
 import { CircularServiceReferenceError } from './errors/CircularServiceReferenceError.js';
 import { ServiceNotFoundError } from './errors/ServiceNotFoundError.js';
+import { ServiceAliasChain } from './ServiceAliasChain.js';
 import { ServiceDefinitionArguments } from './ServiceDefinitionArguments.js';
 import { ServiceReference } from './ServiceReference.js';
 
@@ -12,13 +13,15 @@ import { ServiceReference } from './ServiceReference.js';
  * parents are abstract and no reference cycle exists.
  */
 export class ServiceGraphValidator {
+  readonly #aliasChain: ServiceAliasChain;
   readonly #arguments: ServiceDefinitionArguments;
   readonly #validated = new Set<string>();
 
   constructor(
     private readonly definitions: ReadonlyMap<string, ServiceDefinition>,
-    private readonly aliases: ReadonlyMap<string, string>,
+    aliases: ReadonlyMap<string, string>,
   ) {
+    this.#aliasChain = new ServiceAliasChain(definitions, aliases);
     this.#arguments = new ServiceDefinitionArguments(definitions);
   }
 
@@ -27,11 +30,11 @@ export class ServiceGraphValidator {
       return undefined;
     }
 
-    if (argument.nullable && !this.definitions.has(argument.id)) {
+    if (argument.nullable && !this.#aliasChain.isRegistered(argument.id)) {
       return undefined;
     }
 
-    return this.aliases.get(argument.id) ?? argument.id;
+    return this.#aliasChain.target(argument.id);
   }
 
   private validateService(
