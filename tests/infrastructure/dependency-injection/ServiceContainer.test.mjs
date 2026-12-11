@@ -71,26 +71,59 @@ test('creates a new instance on every request for non-shared services', async ()
   assert.notEqual(container.get('Clock'), container.get('Clock'));
 });
 
-test('creates instances on first request, not on compile', async () => {
+test('instantiates non-lazy services on compile and lazy ones on demand', async () => {
   const created = [];
   const container = new ServiceContainer();
 
   container.register(
-    'Service',
-    class Service {
+    'Eager',
+    class Eager {
       constructor() {
-        created.push('service');
+        created.push('eager');
       }
     },
   );
+  container.register(
+    'Transient',
+    class Transient {
+      constructor() {
+        created.push('transient');
+      }
+    },
+  ).shared = false;
+  container.register(
+    'Lazy',
+    class Lazy {
+      constructor() {
+        created.push('lazy');
+      }
+    },
+  ).lazy = true;
   await container.compile();
 
-  assert.deepEqual(created, []);
+  assert.deepEqual(created, ['eager', 'transient']);
 
-  container.get('Service');
-  container.get('Service');
+  container.get('Eager');
+  container.get('Lazy');
+  container.get('Lazy');
 
-  assert.deepEqual(created, ['service']);
+  assert.deepEqual(created, ['eager', 'transient', 'lazy']);
+});
+
+test('rejects compiling when a constructor throws', async () => {
+  const container = new ServiceContainer();
+
+  container.register(
+    'Broken',
+    class Broken {
+      constructor() {
+        throw new Error('missing configuration');
+      }
+    },
+  );
+
+  await assert.rejects(container.compile(), /missing configuration/);
+  assert.equal(container.frozen, false);
 });
 
 test('validates references of non-lazy services on compile', async () => {

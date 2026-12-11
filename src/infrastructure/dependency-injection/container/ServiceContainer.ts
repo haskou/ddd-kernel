@@ -13,9 +13,8 @@ import { ServiceInstanceResolver } from './ServiceInstanceResolver.js';
  *
  * Definitions can be registered until the container is compiled. Compiling
  * validates the wiring of every non-lazy service, so missing references,
- * cycles and invalid parents surface at startup. Instances are created when
- * they are first requested, so classes that are not services, such as
- * entities or value objects, are never constructed by the container.
+ * cycles and invalid parents are reported before anything is built, and then
+ * instantiates those services, as node-dependency-injection did.
  */
 export class ServiceContainer {
   readonly #aliases = new Map<string, string>();
@@ -64,6 +63,7 @@ export class ServiceContainer {
     return new Promise((resolve) => {
       if (!this.#frozen) {
         new ServiceGraphValidator(this.#definitions, this.#aliases).validate();
+        this.#resolver.instantiateEagerServices();
         this.#frozen = true;
       }
 

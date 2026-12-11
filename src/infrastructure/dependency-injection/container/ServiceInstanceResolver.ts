@@ -9,7 +9,7 @@ import { ServiceDefinitionArguments } from './ServiceDefinitionArguments.js';
 import { ServiceReference } from './ServiceReference.js';
 
 /**
- * Builds service instances on demand and caches shared ones.
+ * Builds service instances and caches shared ones.
  *
  * Aliases are followed to the service they finally name and constructor
  * arguments are resolved in
@@ -101,6 +101,19 @@ export class ServiceInstanceResolver {
     }
 
     return this.resolve(argument.id, true);
+  }
+
+  /**
+   * Instantiates every non-lazy service, as node-dependency-injection did when
+   * compiling, so constructor errors surface at startup and constructor side
+   * effects run once. Shared instances are cached.
+   */
+  public instantiateEagerServices(): void {
+    for (const [serviceId, definition] of this.definitions) {
+      if (definition.isInstantiable && !definition.lazy) {
+        this.resolve(serviceId, true);
+      }
+    }
   }
 
   public resolve(serviceId: string, asDependency = false): unknown {

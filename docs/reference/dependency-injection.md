@@ -197,15 +197,12 @@ constructor arguments of every abstract ancestor, not only of their parent.
 
 ## Instantiation
 
-`compile()` validates the wiring of every non-lazy service without creating
-it: missing references, references to abstract services, non-abstract parents
-and reference cycles fail at startup. Instances are created the first time they
-are requested and shared ones are cached. Earlier versions, based on
-`node-dependency-injection`, instantiated every service during `compile()`, so a
-constructor error now surfaces on first use, and a service that is never
-requested is never constructed. Entities, value objects and other classes that
-are not services are therefore no longer built by the container, although their
-constructor references must still point to registered services.
+`compile()` first validates the wiring of every non-lazy service: missing
+references, references to abstract services, non-abstract parents and
+reference cycles are reported before anything is built. It then instantiates
+every non-lazy service, as earlier versions did, so constructor errors surface
+at startup. Shared instances are cached; lazy services are created when they
+are first requested.
 
 Calling `compile()` again on a compiled container does nothing. It throws a
 `FrozenServiceContainerError` when overrides would have to be registered.
