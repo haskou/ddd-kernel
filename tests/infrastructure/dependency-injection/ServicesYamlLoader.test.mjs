@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import {
   DependencyInjection,
+  FrozenServiceContainerError,
   InvalidServiceClassError,
   InvalidServicesFileError,
   ServicesFileNotFoundError,
@@ -40,6 +41,10 @@ async function createSourceDirectory() {
   await writeFile(
     path.join(sourceDirectory, 'AsyncClock.mjs'),
     'await Promise.resolve();\nexport default class AsyncClock {}\n',
+  );
+  await writeFile(
+    path.join(sourceDirectory, 'Mailer.cjs'),
+    "require('ddd-kernel-missing-transport');\nmodule.exports = class Mailer {};\n",
   );
   await writeFile(
     path.join(sourceDirectory, 'NotAClass.cjs'),
@@ -256,6 +261,49 @@ test('rejects definitions without a class or with invalid arguments', async () =
     loadServices(sourceDirectory, ['services:', '  Clock: 42', '']),
     InvalidServicesFileError,
   );
+});
+
+test('reports the missing module when a service dependency is not installed', async () => {
+  const sourceDirectory = await createSourceDirectory();
+
+  await assert.rejects(
+    loadServices(sourceDirectory, [
+      'services:',
+      '  Mailer:',
+      '    class: /Mailer.cjs',
+      '',
+    ]),
+    /Cannot find module 'ddd-kernel-missing-transport'/,
+  );
+});
+
+test('compiles again only when there is nothing new to register', async () => {
+  const sourceDirectory = await createSourceDirectory();
+  const servicesYamlPath = path.join(sourceDirectory, 'services.yaml');
+
+  await writeFile(
+    servicesYamlPath,
+    ['services:', '  Clock:', '    class: /Clock.cjs', ''].join('\n'),
+  );
+
+  const dependencyInjection = new DependencyInjection({
+    containerBuild: false,
+    servicesYamlPath,
+    sourceDirectory,
+  });
+  const overridden = new DependencyInjection({
+    containerBuild: false,
+    overrides: [{ token: 'region', useValue: 'eu-west-1' }],
+    servicesYamlPath,
+    sourceDirectory,
+  });
+
+  await dependencyInjection.compile();
+  await dependencyInjection.compile();
+  await overridden.compile();
+
+  assert.ok(dependencyInjection.getService('Clock'));
+  await assert.rejects(overridden.compile(), FrozenServiceContainerError);
 });
 
 test('rejects modules that do not export a class', async () => {

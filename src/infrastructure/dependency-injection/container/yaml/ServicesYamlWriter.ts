@@ -67,10 +67,7 @@ export class ServicesYamlWriter {
     return entry;
   }
 
-  public async write(
-    filePath: string,
-    container: ServiceContainer,
-  ): Promise<void> {
+  public toYaml(container: ServiceContainer): string {
     const services: Record<string, unknown> = {};
 
     for (const [serviceId, definition] of container.definitions) {
@@ -85,11 +82,11 @@ export class ServicesYamlWriter {
       services[alias] = `${REFERENCE_PREFIX}${serviceId}`;
     }
 
+    return stringify({ services }, { singleQuote: true });
+  }
+
+  public async write(filePath: string, content: string): Promise<void> {
     await mkdir(path.dirname(filePath), { recursive: true });
-    await writeFile(
-      filePath,
-      stringify({ services }, { singleQuote: true }),
-      'utf8',
-    );
+    await writeFile(filePath, content, 'utf8');
   }
 }

@@ -7,6 +7,7 @@ import type { DependencyInjectionOptions } from './DependencyInjectionOptions.js
 import type { DependencyOverride } from './DependencyOverride.js';
 
 import { ServiceAutowirer } from './container/autowire/ServiceAutowirer.js';
+import { FrozenServiceContainerError } from './container/errors/FrozenServiceContainerError.js';
 import { ServiceContainer } from './container/ServiceContainer.js';
 import { ServiceId } from './container/ServiceId.js';
 import { ServiceReference } from './container/ServiceReference.js';
@@ -259,10 +260,19 @@ export class DependencyInjection implements ServiceResolver {
     }
   }
 
-  private async buildContainer(): Promise<void> {
+  private async buildContainer(writer: ServicesYamlWriter): Promise<void> {
     await new ServiceAutowirer(this.container, this.sourceDirectory).process();
     this.registerParentAliases();
-    await new ServicesYamlWriter().write(this.servicesYamlPath, this.container);
+
+    const servicesYaml = writer.toYaml(this.container);
+
+    await this.compileContainer();
+    await writer.write(this.servicesYamlPath, servicesYaml);
+  }
+
+  private async compileContainer(): Promise<void> {
+    this.applyOverrides();
+    await this.container.compile();
   }
 
   private async loadContainer(): Promise<void> {
@@ -270,14 +280,27 @@ export class DependencyInjection implements ServiceResolver {
       this.servicesYamlPath,
     );
     this.registerParentAliases();
+    await this.compileContainer();
   }
 
+  /**
+   * Builds or loads the container, applies the overrides and compiles it. A
+   * generated `services.yaml` is written only once the container compiles,
+   * and without the overrides. Compiling again is a no-op, unless overrides
+   * would have to be registered in the compiled container.
+   */
   public async compile(): Promise<void> {
+    if (this.container.frozen) {
+      if ((this.options.overrides ?? []).length > 0) {
+        throw new FrozenServiceContainerError();
+      }
+
+      return;
+    }
+
     await (this.options.containerBuild
-      ? this.buildContainer()
+      ? this.buildContainer(new ServicesYamlWriter())
       : this.loadContainer());
-    this.applyOverrides();
-    await this.container.compile();
   }
 
   public getService<T>(serviceName: unknown): T {
