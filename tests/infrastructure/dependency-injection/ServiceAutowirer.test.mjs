@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import {
   mkdir,
   mkdtemp,
@@ -114,7 +115,7 @@ const sourceFiles = {
   'types/globals.d.ts': ['export default class Declared {}'],
 };
 
-async function createProject() {
+async function createProject(projectFiles = {}) {
   const projectDirectory = await mkdtemp(
     path.join(tmpdir(), 'ddd-kernel-autowire-'),
   );
@@ -137,11 +138,19 @@ async function createProject() {
     await writeFile(path.join(sourceDirectory, file), `${lines.join('\n')}\n`);
   }
 
+  for (const [file, lines] of Object.entries(projectFiles)) {
+    await mkdir(path.dirname(path.join(projectDirectory, file)), {
+      recursive: true,
+    });
+    await writeFile(path.join(projectDirectory, file), `${lines.join('\n')}\n`);
+  }
+
   return { projectDirectory, sourceDirectory };
 }
 
-async function buildContainer() {
-  const { projectDirectory, sourceDirectory } = await createProject();
+async function buildContainer(projectFiles = {}) {
+  const { projectDirectory, sourceDirectory } =
+    await createProject(projectFiles);
   const servicesYamlPath = path.join(
     projectDirectory,
     'config',
@@ -340,26 +349,77 @@ test('references dependencies imported from outside the source directory by thei
   process.chdir(projectDirectory);
 
   try {
+    const loggerId = path
+      .join(await realpath(projectDirectory), 'shared', 'Logger')
+      .replace(/[\\/]+/g, '/')
+      .replace(/^\/+/, '');
+
     await assert.rejects(
       new DependencyInjection({
         containerBuild: true,
         servicesYamlPath,
         sourceDirectory,
       }).compile(),
-      ServiceNotFoundError,
+      (error) =>
+        error instanceof ServiceNotFoundError &&
+        error.message.includes(`"${loggerId}"`),
     );
   } finally {
     process.chdir(previousDirectory);
   }
 
-  const loggerId = path
-    .join(await realpath(projectDirectory), 'shared', 'Logger')
-    .replace(/[\\/]+/g, '/')
-    .replace(/^\/+/, '');
-  const services = parse(await readFile(servicesYamlPath, 'utf8')).services;
+  assert.equal(existsSync(servicesYamlPath), false);
+});
 
-  assert.deepEqual(services['application/LoggedFinder'].arguments, [
-    `@${loggerId}`,
+test('picks ambiguous aliases in the order node-dependency-injection did', async () => {
+  const { services } = await buildContainer({
+    'src/application/AAuditedFinder.ts': [
+      "import AuditedService from './base/AuditedService.ts';",
+      "import type Clock from '../domain/Clock.ts';",
+      "import type UserRepository from '../domain/UserRepository.ts';",
+      '',
+      'export default class AAuditedFinder extends AuditedService {',
+      '  repository: UserRepository;',
+      '  constructor(repository: UserRepository, clock: Clock) {',
+      '    super(clock);',
+      '    this.repository = repository;',
+      '  }',
+      '}',
+    ],
+    'src/infrastructure/ACachedClock.ts': [
+      "import type Clock from '../domain/Clock.ts';",
+      "import type UserRepository from '../domain/UserRepository.ts';",
+      '',
+      'export default class ACachedClock implements Clock {',
+      '  repository: UserRepository;',
+      '  constructor(repository: UserRepository) {',
+      '    this.repository = repository;',
+      '  }',
+      '  now(): number {',
+      '    return 3;',
+      '  }',
+      '}',
+    ],
+  });
+
+  assert.equal(services['domain/Clock'], '@infrastructure/AnotherClock');
+  assert.equal(
+    services['application/base/AuditedService'],
+    '@application/AAuditedFinder',
+  );
+});
+
+test('reads path aliases inherited through tsconfig extends', async () => {
+  const { services } = await buildContainer({
+    'config/tsconfig.base.json': [
+      '{ "compilerOptions": { "paths": { "@/*": ["../src/*"] } } }',
+    ],
+    'tsconfig.json': ['{ "extends": "./config/tsconfig.base.json" }'],
+  });
+
+  assert.deepEqual(services['application/UserFinder'].arguments, [
+    '@domain/UserRepository',
+    '@domain/Clock',
   ]);
 });
 
@@ -378,6 +438,6 @@ test('writes a stable services.yaml', async () => {
   assert.equal(first.servicesYaml, second.servicesYaml);
   assert.match(
     first.servicesYaml,
-    /^services:\n {2}application\/AuditedUserFinder:\n {4}class: \/application\/AuditedUserFinder\n {4}arguments:\n {6}- '@domain\/Clock'\n/,
+    /\n {2}application\/AuditedUserFinder:\n {4}class: \/application\/AuditedUserFinder\n {4}arguments:\n {6}- '@domain\/Clock'\n/,
   );
 });

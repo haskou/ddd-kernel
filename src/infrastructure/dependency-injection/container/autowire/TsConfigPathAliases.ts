@@ -2,16 +2,15 @@ import path from 'node:path';
 
 import type { PathAlias } from './PathAlias.js';
 import type { ResolvedImport } from './ResolvedImport.js';
-import type { TsConfigFile } from './TsConfigFile.js';
 import type { TypeScriptCompiler } from './TypeScriptCompiler.js';
 
 const WILDCARD = /\*/g;
-const CURRENT_DIRECTORY = '.';
 
 /**
- * `compilerOptions.paths` of a tsconfig file, used to turn aliased imports
- * such as `@/domain/User` into source paths. Targets are resolved against
- * `baseUrl` when it is set and against the tsconfig directory otherwise.
+ * `compilerOptions.paths` of a tsconfig file, including those inherited
+ * through `extends`, used to turn aliased imports such as `@/domain/User`
+ * into source paths. Targets are resolved against `baseUrl` when it is set
+ * and against the directory of the tsconfig file declaring `paths` otherwise.
  */
 export class TsConfigPathAliases {
   private static toPathAliases(
@@ -36,18 +35,21 @@ export class TsConfigPathAliases {
     compiler: TypeScriptCompiler,
     tsConfigPath: string,
   ): TsConfigPathAliases {
-    const tsConfig: TsConfigFile | undefined = compiler.readConfigFile(
-      tsConfigPath,
-      compiler.sys.readFile,
-    ).config;
-    const compilerOptions = tsConfig?.compilerOptions ?? {};
+    const tsConfigDirectory = path.dirname(tsConfigPath);
+    const { options } = compiler.parseJsonConfigFileContent(
+      // An unreadable file yields an empty config.
+      compiler.readConfigFile(tsConfigPath, compiler.sys.readFile).config,
+      compiler.sys,
+      tsConfigDirectory,
+    );
+    const pathsDirectory =
+      typeof options.pathsBasePath === 'string'
+        ? options.pathsBasePath
+        : tsConfigDirectory;
 
     return new TsConfigPathAliases(
-      path.resolve(
-        path.dirname(tsConfigPath),
-        compilerOptions.baseUrl ?? CURRENT_DIRECTORY,
-      ),
-      TsConfigPathAliases.toPathAliases(compilerOptions.paths ?? {}),
+      options.baseUrl ?? pathsDirectory,
+      TsConfigPathAliases.toPathAliases(options.paths ?? {}),
     );
   }
 
