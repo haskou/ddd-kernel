@@ -3,7 +3,7 @@
 The kernel is a composition runtime for DDD applications. It does not ask you to
 manually register factories for every class. Instead, application services,
 repositories, routes, consumers, schedulers and runtimes are default-exported
-classes resolved by `node-dependency-injection`.
+classes resolved by the kernel's built-in dependency injection container.
 
 Use it when you want:
 

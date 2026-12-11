@@ -18,13 +18,14 @@ Bootstrap code chooses adapters.
 | --------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | Kernel runtime        | `@haskou/ddd-kernel`                      | Registers consumers, routes, schedulers, runtimes and shutdown hooks.                                |
 | Environment variables | `@haskou/ddd-kernel`                      | Loads `.env.<environment>` files and exposes typed `kernel.environment` when a schema is configured. |
-| Dependency injection  | `@haskou/ddd-kernel/dependency-injection` | Wraps `node-dependency-injection` and container YAML generation/loading.                             |
+| Dependency injection  | `@haskou/ddd-kernel/dependency-injection` | Built-in container, `services.yaml` generation and loading.                                          |
 | Lifecycle             | `@haskou/ddd-kernel/lifecycle`            | Runtime and initializer contracts.                                                                   |
 | Kernel contracts      | `@haskou/ddd-kernel/contracts/kernel`     | `KernelConsumer`, `KernelRoute`, `KernelLogger`, middleware and shutdown contracts.                  |
 
-`dotenv` and `node-dependency-injection` are package dependencies
-because the core environment and DI implementations use them directly.
-Applications do not install them separately.
+`dotenv` and `yaml` are package dependencies because the core environment and
+DI implementations use them directly. Applications do not install them
+separately. Generating `services.yaml` (`containerBuild`) also needs the
+application's `typescript` package, which TypeScript projects already have.
 
 ## Contracts And Domain
 
