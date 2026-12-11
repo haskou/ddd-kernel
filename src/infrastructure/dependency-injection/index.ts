@@ -1,6 +1,7 @@
 export * from './AutowireInternals.js';
 export * from './AutowireWarningFilter.js';
 export * from './ClassDependencyOverride.js';
+export * from './container/index.js';
 export * from './ContainerDefinition.js';
 export * from './ContainerInternals.js';
 export * from './DefinitionMetadata.js';

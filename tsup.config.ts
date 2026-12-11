@@ -38,11 +38,12 @@ export default defineConfig({
     'express',
     'mongodb',
     'node-cron',
-    'node-dependency-injection',
+    'typescript',
     'reflect-metadata',
     'routing-controllers',
     'winston',
     'ws',
+    'yaml',
   ],
   format: ['esm', 'cjs'],
   outExtension({ format }) {

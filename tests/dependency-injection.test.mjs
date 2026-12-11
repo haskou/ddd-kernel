@@ -5,12 +5,12 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 
-import { Reference } from 'node-dependency-injection';
-
 import { DomainEventPublisher } from '../dist/domain/index.js';
 import {
   AutowireWarningFilter,
   DependencyInjection,
+  ServiceDefinition,
+  ServiceReference,
 } from '../dist/infrastructure/dependency-injection/index.js';
 
 class ContractRepository {}
@@ -322,7 +322,7 @@ test('overrides unresolved argument references to contracts without a service de
 
   dependencyInjection.container
     .register(serviceId, ServiceThatNeedsMessageBus)
-    .addArgument(new Reference(contractReferenceId));
+    .addArgument(new ServiceReference(contractReferenceId));
   dependencyInjection.applyOverrides();
   await dependencyInjection.container.compile();
 
@@ -468,21 +468,11 @@ test('returns the configured singleton instance', () => {
   assert.equal(DependencyInjection.instance, dependencyInjection);
 });
 
-test('falls back to empty definition and alias maps when container internals are missing', () => {
+test('starts without definitions or aliases', () => {
   const dependencyInjection = new DependencyInjection();
-  const previousDefinitions = dependencyInjection.container._definitions;
-  const previousAliases = dependencyInjection.container._alias;
 
-  dependencyInjection.container._definitions = undefined;
-  dependencyInjection.container._alias = undefined;
-
-  try {
-    assert.deepEqual([...dependencyInjection.definitions.entries()], []);
-    assert.deepEqual([...dependencyInjection.aliases.entries()], []);
-  } finally {
-    dependencyInjection.container._definitions = previousDefinitions;
-    dependencyInjection.container._alias = previousAliases;
-  }
+  assert.deepEqual([...dependencyInjection.definitions.entries()], []);
+  assert.deepEqual([...dependencyInjection.aliases.entries()], []);
 });
 
 test('falls back to literal container ids when service name is not a class', async () => {
@@ -524,12 +514,21 @@ test('ignores non-reference definition arguments while searching override refere
   const dependencyInjection = new DependencyInjection();
 
   assert.deepEqual(
-    dependencyInjection.getDefinitionArgumentReferences({
-      _args: [null, {}, { id: 123 }, { id: 'service-id' }],
-    }),
+    dependencyInjection.getDefinitionArgumentReferences(
+      new ServiceDefinition()
+        .addArgument(null)
+        .addArgument({})
+        .addArgument({ id: 'not-a-reference' })
+        .addArgument(new ServiceReference('service-id')),
+    ),
     ['service-id'],
   );
-  assert.deepEqual(dependencyInjection.getDefinitionArgumentReferences({}), []);
+  assert.deepEqual(
+    dependencyInjection.getDefinitionArgumentReferences(
+      new ServiceDefinition(),
+    ),
+    [],
+  );
   assert.equal(
     dependencyInjection.idNamesService(
       serviceIdFor(ConcreteRepository),
