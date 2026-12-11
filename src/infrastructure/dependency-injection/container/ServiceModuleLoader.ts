@@ -6,7 +6,10 @@ const ESM_REQUIRE_ERROR_CODES: readonly string[] = [
   'ERR_REQUIRE_ASYNC_MODULE',
   'ERR_REQUIRE_ESM',
 ];
-const MODULE_NOT_FOUND_ERROR_CODE = 'MODULE_NOT_FOUND';
+const MODULE_NOT_FOUND_ERROR_CODES: readonly string[] = [
+  'ERR_MODULE_NOT_FOUND',
+  'MODULE_NOT_FOUND',
+];
 
 /**
  * Loads service modules with `require` semantics, so classes share the module
@@ -31,15 +34,26 @@ export class ServiceModuleLoader {
   }
 
   public static isModuleNotFound(error: unknown): boolean {
-    return ServiceModuleLoader.hasErrorCode(error, [
-      MODULE_NOT_FOUND_ERROR_CODE,
-    ]);
+    return ServiceModuleLoader.hasErrorCode(
+      error,
+      MODULE_NOT_FOUND_ERROR_CODES,
+    );
   }
 
   constructor(baseDirectory: string) {
     this.#require = createRequire(
       path.join(path.resolve(baseDirectory), path.sep),
     );
+  }
+
+  public canResolve(specifier: string): boolean {
+    try {
+      this.#require.resolve(specifier);
+
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   public async load(specifier: string): Promise<unknown> {

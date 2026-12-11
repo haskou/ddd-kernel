@@ -35,18 +35,12 @@ export class ServiceClassResolver {
     this.#moduleLoader = new ServiceModuleLoader(sourceDirectory);
   }
 
-  private async loadModule(classPath: string): Promise<unknown> {
-    try {
-      return await this.#moduleLoader.load(
-        path.join(this.sourceDirectory, classPath),
-      );
-    } catch (error: unknown) {
-      if (!ServiceModuleLoader.isModuleNotFound(error)) {
-        throw error;
-      }
+  private loadModule(classPath: string): Promise<unknown> {
+    const sourcePath = path.join(this.sourceDirectory, classPath);
 
-      return this.#moduleLoader.load(classPath);
-    }
+    return this.#moduleLoader.load(
+      this.#moduleLoader.canResolve(sourcePath) ? sourcePath : classPath,
+    );
   }
 
   private pickExport(
