@@ -6,6 +6,7 @@ import { InvalidServiceClassError } from '../errors/InvalidServiceClassError.js'
 import { ServiceModuleLoader } from '../ServiceModuleLoader.js';
 
 const ROOTED_SINGLE_SEGMENT = /^\/[^/]+$/;
+const ROOTED_DRIVE_LETTER = /^\/(?=[A-Za-z]:\/)/;
 const DEFAULT_EXPORT = 'default';
 
 /**
@@ -15,9 +16,20 @@ const DEFAULT_EXPORT = 'default';
  * found there it is loaded as written, which covers absolute paths and package
  * names. The constructor is the requested named export, the default export or
  * the export named after the file, in that order.
+ *
+ * Classes outside the source directory are written with their absolute path,
+ * so a Windows path such as `/C:/shared/Clock` is loaded as `C:/shared/Clock`.
  */
 export class ServiceClassResolver {
   readonly #moduleLoader: ServiceModuleLoader;
+
+  private static normalize(classPath: string): string {
+    if (ROOTED_SINGLE_SEGMENT.test(classPath)) {
+      return classPath.slice(1);
+    }
+
+    return classPath.replace(ROOTED_DRIVE_LETTER, '');
+  }
 
   constructor(private readonly sourceDirectory: string) {
     this.#moduleLoader = new ServiceModuleLoader(sourceDirectory);
@@ -60,9 +72,7 @@ export class ServiceClassResolver {
     classPath: string,
     exportName?: string,
   ): Promise<ServiceConstructor> {
-    const normalizedClassPath = ROOTED_SINGLE_SEGMENT.test(classPath)
-      ? classPath.slice(1)
-      : classPath;
+    const normalizedClassPath = ServiceClassResolver.normalize(classPath);
     const exportedModule = await this.loadModule(normalizedClassPath);
     const serviceClass = this.pickExport(
       exportedModule,

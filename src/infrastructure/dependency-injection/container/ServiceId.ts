@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 const POSIX_SEPARATOR = '/';
+const ANY_SEPARATOR = /[\\/]+/g;
 const SCRIPT_EXTENSION = /\.(?:[cm]?[jt]s|tsx?)$/;
 const LEADING_SEPARATOR = /^\/+/;
 
@@ -10,11 +11,12 @@ const LEADING_SEPARATOR = /^\/+/;
  * example `application/users/UserByIdFinder`.
  *
  * Ids always use `/`, also on Windows, so generated `services.yaml` files are
- * portable and class-name lookups keep working across platforms.
+ * portable and class-name lookups keep working across platforms. Ids written
+ * with `\` by older Windows builds are still matched by class name.
  */
 export class ServiceId {
   private static toPosix(filePath: string): string {
-    return filePath.split(path.sep).join(POSIX_SEPARATOR);
+    return filePath.replace(ANY_SEPARATOR, POSIX_SEPARATOR);
   }
 
   public static fromFile(filePath: string, sourceDirectory: string): string {
