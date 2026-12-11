@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  writeFile,
+} from 'node:fs/promises';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { parse } from 'yaml';
 
-import { DependencyInjection } from '../../../dist/infrastructure/dependency-injection/index.js';
+import {
+  DependencyInjection,
+  ServiceNotFoundError,
+} from '../../../dist/infrastructure/dependency-injection/index.js';
 
 const sourceFiles = {
   'application/AuditedUserFinder.ts': [
@@ -38,6 +47,15 @@ const sourceFiles = {
     '  }',
     '}',
   ],
+  'application/LocalAuditor.ts': [
+    "import * as path from 'node:path';",
+    '',
+    'class LocalBase {',
+    '  readonly separator = path.sep;',
+    '}',
+    '',
+    'export default class LocalAuditor extends LocalBase {}',
+  ],
   'application/helpers.ts': ['export const helper = 1;'],
   'domain/Clock.ts': [
     'export default interface Clock {',
@@ -62,6 +80,11 @@ const sourceFiles = {
     '    return 2;',
     '  }',
     '}',
+  ],
+  'infrastructure/NodeEventEmitter.ts': [
+    "import * as events from 'node:events';",
+    '',
+    'export default class NodeEventEmitter extends events.EventEmitter {}',
   ],
   'infrastructure/InMemoryEventBus.ts': [
     "import EventBus from '../domain/EventBus.ts';",
@@ -102,7 +125,7 @@ async function createProject() {
     [
       '{',
       '  // Comments are allowed in tsconfig files.',
-      '  "compilerOptions": { "baseUrl": "src", "paths": { "@/*": ["*"] } }',
+      '  "compilerOptions": { "baseUrl": "src", "paths": { "#unused/*": [], "@/*": ["*"] } }',
       '}',
     ].join('\n'),
   );
@@ -252,6 +275,7 @@ test('skips files without a default-exported class and declaration files', async
 
   assert.deepEqual(Object.keys(services).sort(), [
     'application/AuditedUserFinder',
+    'application/LocalAuditor',
     'application/UserFinder',
     'application/base/AuditedService',
     'domain/Clock',
@@ -260,7 +284,82 @@ test('skips files without a default-exported class and declaration files', async
     'infrastructure/AnotherClock',
     'infrastructure/InMemoryEventBus',
     'infrastructure/InMemoryUserRepository',
+    'infrastructure/NodeEventEmitter',
     'infrastructure/SystemClock',
+  ]);
+});
+
+test('ignores parent classes that are not imported', async () => {
+  const { dependencyInjection, services } = await buildContainer();
+
+  assert.deepEqual(services['application/LocalAuditor'], {
+    arguments: [],
+    class: '/application/LocalAuditor',
+  });
+  assert.equal(
+    dependencyInjection.getService('application/LocalAuditor').separator,
+    path.sep,
+  );
+});
+
+test('ignores parent classes referenced through a namespace', async () => {
+  const { services } = await buildContainer();
+
+  assert.deepEqual(services['infrastructure/NodeEventEmitter'], {
+    arguments: [],
+    class: '/infrastructure/NodeEventEmitter',
+  });
+});
+
+test('references dependencies imported from outside the source directory by their absolute path', async () => {
+  const { projectDirectory, sourceDirectory } = await createProject();
+  const servicesYamlPath = path.join(projectDirectory, 'services.yaml');
+
+  await mkdir(path.join(projectDirectory, 'shared'));
+  await writeFile(
+    path.join(projectDirectory, 'shared', 'Logger.ts'),
+    'export default class Logger {}\n',
+  );
+  await writeFile(
+    path.join(sourceDirectory, 'application', 'LoggedFinder.ts'),
+    [
+      "import type Logger from '../../shared/Logger.ts';",
+      '',
+      'export default class LoggedFinder {',
+      '  logger: Logger;',
+      '  constructor(logger: Logger) {',
+      '    this.logger = logger;',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  );
+
+  const previousDirectory = process.cwd();
+
+  process.chdir(projectDirectory);
+
+  try {
+    await assert.rejects(
+      new DependencyInjection({
+        containerBuild: true,
+        servicesYamlPath,
+        sourceDirectory,
+      }).compile(),
+      ServiceNotFoundError,
+    );
+  } finally {
+    process.chdir(previousDirectory);
+  }
+
+  const loggerId = path
+    .join(await realpath(projectDirectory), 'shared', 'Logger')
+    .replace(/[\\/]+/g, '/')
+    .replace(/^\/+/, '');
+  const services = parse(await readFile(servicesYamlPath, 'utf8')).services;
+
+  assert.deepEqual(services['application/LoggedFinder'].arguments, [
+    `@${loggerId}`,
   ]);
 });
 

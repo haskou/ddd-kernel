@@ -50,6 +50,18 @@ test('resolves services with their references as shared instances', async () => 
   assert.equal(container.get(Finder), finder);
 });
 
+test('reports registered definitions and aliases', () => {
+  const container = new ServiceContainer();
+
+  container.register('Clock', Clock);
+  container.setAlias('Time', 'Clock');
+
+  assert.equal(container.hasDefinition('Clock'), true);
+  assert.equal(container.hasDefinition('Time'), false);
+  assert.equal(container.hasAlias('Time'), true);
+  assert.equal(container.hasAlias('Clock'), false);
+});
+
 test('creates a new instance on every request for non-shared services', async () => {
   const container = new ServiceContainer();
 

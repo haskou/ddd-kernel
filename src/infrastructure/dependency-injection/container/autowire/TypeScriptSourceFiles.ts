@@ -14,7 +14,7 @@ export class TypeScriptSourceFiles {
   private async collect(directory: string): Promise<readonly string[]> {
     const entries = (await readdir(directory, { withFileTypes: true })).sort(
       (left, right) =>
-        left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+        Number(left.name > right.name) - Number(left.name < right.name),
     );
     const files: string[] = [];
 

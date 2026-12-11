@@ -11,14 +11,14 @@ const TYPESCRIPT_PACKAGE = 'typescript';
  */
 export class TypeScriptCompilerLoader {
   public async load(): Promise<TypeScriptCompiler> {
-    let compilerModule: TypeScriptModule;
-
     try {
-      compilerModule = (await import(TYPESCRIPT_PACKAGE)) as TypeScriptModule;
+      const compilerModule = (await import(
+        TYPESCRIPT_PACKAGE
+      )) as TypeScriptModule;
+
+      return compilerModule.default;
     } catch {
       throw new TypeScriptCompilerNotFoundError();
     }
-
-    return compilerModule.default ?? compilerModule;
   }
 }

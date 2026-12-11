@@ -24,9 +24,6 @@ export class DefaultExportedClassParser {
       constructors[0];
 
     return (implementation?.parameters ?? []).map((parameter) => ({
-      name: this.compiler.isIdentifier(parameter.name)
-        ? parameter.name.text
-        : undefined,
       typeName: this.getParameterTypeName(parameter),
     }));
   }
@@ -102,14 +99,13 @@ export class DefaultExportedClassParser {
   }
 
   private hasModifier(
-    node: TypeScript.Node,
+    classDeclaration: TypeScript.ClassDeclaration,
     modifier: TypeScript.SyntaxKind,
   ): boolean {
     return (
-      (this.compiler.canHaveModifiers(node)
-        ? this.compiler.getModifiers(node)
-        : undefined
-      )?.some((nodeModifier) => nodeModifier.kind === modifier) ?? false
+      this.compiler
+        .getModifiers(classDeclaration)
+        ?.some((classModifier) => classModifier.kind === modifier) ?? false
     );
   }
 

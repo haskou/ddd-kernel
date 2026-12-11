@@ -76,10 +76,7 @@ export class ServicesYamlLoader {
     try {
       return parse(content);
     } catch (error: unknown) {
-      throw new InvalidServicesFileError(
-        filePath,
-        error instanceof Error ? error.message : String(error),
-      );
+      throw new InvalidServicesFileError(filePath, String(error));
     }
   }
 

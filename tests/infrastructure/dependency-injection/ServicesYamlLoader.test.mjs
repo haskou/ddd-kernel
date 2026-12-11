@@ -26,8 +26,8 @@ async function createSourceDirectory() {
     path.join(sourceDirectory, 'Repository.cjs'),
     [
       'module.exports = class Repository {',
-      '  constructor(clock, region, retries, missing) {',
-      '    Object.assign(this, { clock, region, retries, missing });',
+      '  constructor(clock, region, retries, missing, label) {',
+      '    Object.assign(this, { clock, region, retries, missing, label });',
       '  }',
       '};',
       '',
@@ -36,6 +36,10 @@ async function createSourceDirectory() {
   await writeFile(
     path.join(sourceDirectory, 'Named.cjs'),
     'exports.Named = class Named {};\nexports.Other = class Other {};\n',
+  );
+  await writeFile(
+    path.join(sourceDirectory, 'AsyncClock.mjs'),
+    'await Promise.resolve();\nexport default class AsyncClock {}\n',
   );
   await writeFile(
     path.join(sourceDirectory, 'NotAClass.cjs'),
@@ -78,7 +82,9 @@ test('loads references, literals and environment arguments', async () => {
       "      - '%env(DDD_KERNEL_TEST_REGION)%'",
       '      - 3',
       "      - '@?Missing'",
+      '      - primary',
       "  Time: '@Clock'",
+      '  Instant: Clock',
       '',
     ]);
     const repository = dependencyInjection.getService('Repository');
@@ -87,8 +93,13 @@ test('loads references, literals and environment arguments', async () => {
     assert.equal(repository.region, 'eu-west-1');
     assert.equal(repository.retries, 3);
     assert.equal(repository.missing, null);
+    assert.equal(repository.label, 'primary');
     assert.equal(
       dependencyInjection.getService('Time'),
+      dependencyInjection.getService('Clock'),
+    );
+    assert.equal(
+      dependencyInjection.getService('Instant'),
       dependencyInjection.getService('Clock'),
     );
   } finally {
@@ -112,6 +123,34 @@ test('picks the named export declared with main', async () => {
   );
 });
 
+test('loads ES modules that use top-level await', async () => {
+  const sourceDirectory = await createSourceDirectory();
+  const dependencyInjection = await loadServices(sourceDirectory, [
+    'services:',
+    '  AsyncClock:',
+    '    class: /AsyncClock.mjs',
+    '',
+  ]);
+
+  assert.equal(
+    dependencyInjection.getService('AsyncClock').constructor.name,
+    'AsyncClock',
+  );
+});
+
+test('registers synthetic services without a class', async () => {
+  const sourceDirectory = await createSourceDirectory();
+  const dependencyInjection = await loadServices(sourceDirectory, [
+    'services:',
+    '  Config:',
+    '    synthetic: true',
+    '',
+  ]);
+
+  assert.equal(dependencyInjection.hasService('Config'), true);
+  assert.equal(dependencyInjection.getService('Config'), undefined);
+});
+
 test('matches class names in ids written with backslashes', async () => {
   const sourceDirectory = await createSourceDirectory();
   const dependencyInjection = await loadServices(sourceDirectory, [
@@ -130,9 +169,11 @@ test('matches class names in ids written with backslashes', async () => {
 
 test('treats an empty services file as an empty container', async () => {
   const sourceDirectory = await createSourceDirectory();
-  const dependencyInjection = await loadServices(sourceDirectory, ['']);
+  const emptyFile = await loadServices(sourceDirectory, ['']);
+  const emptyMap = await loadServices(sourceDirectory, ['{}', '']);
 
-  assert.equal(dependencyInjection.hasService('Clock'), false);
+  assert.equal(emptyFile.hasService('Clock'), false);
+  assert.equal(emptyMap.hasService('Clock'), false);
 });
 
 test('rejects unsupported service options', async () => {
@@ -155,6 +196,14 @@ test('rejects unsupported sections', async () => {
 
   await assert.rejects(
     loadServices(sourceDirectory, ['parameters:', '  region: eu', '']),
+    InvalidServicesFileError,
+  );
+  await assert.rejects(
+    loadServices(sourceDirectory, ['- Clock', '']),
+    InvalidServicesFileError,
+  );
+  await assert.rejects(
+    loadServices(sourceDirectory, ['services:', '  - Clock', '']),
     InvalidServicesFileError,
   );
 });

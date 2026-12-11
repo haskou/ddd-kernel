@@ -7,13 +7,15 @@ import type { ServiceDefinition } from '../ServiceDefinition.js';
 
 import { ServiceDefinitionArguments } from '../ServiceDefinitionArguments.js';
 import { ServiceId } from '../ServiceId.js';
-import { ServiceArgumentSerializer } from './ServiceArgumentSerializer.js';
+import { ServiceReference } from '../ServiceReference.js';
 import { ServiceDefinitionOption } from './ServiceDefinitionOption.js';
 
-const ALIAS_PREFIX = '@';
+const REFERENCE_PREFIX = '@';
 
 /**
- * Writes the definitions and aliases of a container as `services.yaml`.
+ * Writes the definitions and aliases of a container built by the autowirer as
+ * `services.yaml`. Autowired definitions only hold a class, service
+ * references and, optionally, the abstract flag and a parent.
  *
  * A definition and an alias cannot share a key in the file. When an abstract
  * class is aliased to its implementation, the alias is written, so the
@@ -21,8 +23,6 @@ const ALIAS_PREFIX = '@';
  * children inherit are written into each child's own arguments.
  */
 export class ServicesYamlWriter {
-  readonly #argumentSerializer = new ServiceArgumentSerializer();
-
   private getWrittenArguments(
     definition: ServiceDefinition,
     container: ServiceContainer,
@@ -43,17 +43,18 @@ export class ServicesYamlWriter {
     definition: ServiceDefinition,
     container: ServiceContainer,
   ): Record<string, unknown> {
-    if (definition.synthetic) {
-      return { [ServiceDefinitionOption.SYNTHETIC]: true };
-    }
-
     const entry: Record<string, unknown> = {};
 
     entry[ServiceDefinitionOption.CLASS] = ServiceId.toClassPath(serviceId);
     entry[ServiceDefinitionOption.ARGUMENTS] = this.getWrittenArguments(
       definition,
       container,
-    ).map((argument) => this.#argumentSerializer.serialize(argument));
+    )
+      .filter(
+        (argument): argument is ServiceReference =>
+          argument instanceof ServiceReference,
+      )
+      .map((reference) => `${REFERENCE_PREFIX}${reference.id}`);
 
     if (definition.abstract) {
       entry[ServiceDefinitionOption.ABSTRACT] = true;
@@ -61,18 +62,6 @@ export class ServicesYamlWriter {
 
     if (definition.parent !== null) {
       entry[ServiceDefinitionOption.PARENT] = definition.parent;
-    }
-
-    if (definition.lazy) {
-      entry[ServiceDefinitionOption.LAZY] = true;
-    }
-
-    if (!definition.public) {
-      entry[ServiceDefinitionOption.PUBLIC] = false;
-    }
-
-    if (!definition.shared) {
-      entry[ServiceDefinitionOption.SHARED] = false;
     }
 
     return entry;
@@ -93,7 +82,7 @@ export class ServicesYamlWriter {
     }
 
     for (const [alias, serviceId] of container.aliases) {
-      services[alias] = `${ALIAS_PREFIX}${serviceId}`;
+      services[alias] = `${REFERENCE_PREFIX}${serviceId}`;
     }
 
     await mkdir(path.dirname(filePath), { recursive: true });

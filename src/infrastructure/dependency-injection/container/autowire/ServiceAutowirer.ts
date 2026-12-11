@@ -79,11 +79,11 @@ export class ServiceAutowirer {
     exportedModule: unknown,
   ): ServiceConstructor | undefined {
     const defaultExport = this.readDefault(exportedModule);
-    const serviceClass = this.readDefault(defaultExport) ?? defaultExport;
 
-    return typeof serviceClass === 'function'
-      ? (serviceClass as ServiceConstructor)
-      : undefined;
+    return [this.readDefault(defaultExport), defaultExport].find(
+      (candidate): candidate is ServiceConstructor =>
+        typeof candidate === 'function',
+    );
   }
 
   private async getRealTsConfigPath(): Promise<string> {
