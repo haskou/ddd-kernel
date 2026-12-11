@@ -43,4 +43,8 @@ export class ImportedServiceIdResolver {
       this.sourceDirectory,
     );
   }
+
+  public resolveFile(filePath: string): string {
+    return ServiceId.fromFile(filePath, this.sourceDirectory);
+  }
 }

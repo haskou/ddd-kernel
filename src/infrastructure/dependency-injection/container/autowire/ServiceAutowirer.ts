@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { ServiceConstructor } from '../ServiceConstructor.js';
@@ -6,7 +6,6 @@ import type { ServiceContainer } from '../ServiceContainer.js';
 import type { DefaultExportedClass } from './DefaultExportedClass.js';
 
 import { ServiceDefinition } from '../ServiceDefinition.js';
-import { ServiceId } from '../ServiceId.js';
 import { ServiceModuleLoader } from '../ServiceModuleLoader.js';
 import { ServiceReference } from '../ServiceReference.js';
 import { DefaultExportedClassParser } from './DefaultExportedClassParser.js';
@@ -87,6 +86,14 @@ export class ServiceAutowirer {
       : undefined;
   }
 
+  private async getRealTsConfigPath(): Promise<string> {
+    try {
+      return await realpath(this.tsConfigPath);
+    } catch {
+      return this.tsConfigPath;
+    }
+  }
+
   private readDefault(value: unknown): unknown {
     return (typeof value === 'object' || typeof value === 'function') &&
       value !== null &&
@@ -101,7 +108,7 @@ export class ServiceAutowirer {
     exportedClass: DefaultExportedClass,
     idResolver: ImportedServiceIdResolver,
   ): void {
-    const serviceId = ServiceId.fromFile(filePath, this.sourceDirectory);
+    const serviceId = idResolver.resolveFile(filePath);
 
     this.container.setDefinition(
       serviceId,
@@ -123,15 +130,16 @@ export class ServiceAutowirer {
 
   public async process(): Promise<void> {
     const compiler = await new TypeScriptCompilerLoader().load();
+    const sourceDirectory = await realpath(this.sourceDirectory);
     const classParser = new DefaultExportedClassParser(compiler);
     const idResolver = new ImportedServiceIdResolver(
-      this.sourceDirectory,
-      TsConfigPathAliases.load(compiler, this.tsConfigPath),
+      sourceDirectory,
+      TsConfigPathAliases.load(compiler, await this.getRealTsConfigPath()),
     );
-    const moduleLoader = new ServiceModuleLoader(this.sourceDirectory);
+    const moduleLoader = new ServiceModuleLoader(sourceDirectory);
 
     for (const filePath of await new TypeScriptSourceFiles(
-      this.sourceDirectory,
+      sourceDirectory,
     ).list()) {
       const exportedClass = classParser.parse(
         filePath,
