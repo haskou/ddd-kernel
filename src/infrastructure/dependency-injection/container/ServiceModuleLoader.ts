@@ -2,28 +2,38 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const ESM_REQUIRE_ERROR_CODE = 'ERR_REQUIRE_ESM';
+const ESM_REQUIRE_ERROR_CODES: readonly string[] = [
+  'ERR_REQUIRE_ASYNC_MODULE',
+  'ERR_REQUIRE_ESM',
+];
 const MODULE_NOT_FOUND_ERROR_CODE = 'MODULE_NOT_FOUND';
 
 /**
  * Loads service modules with `require` semantics, so classes share the module
  * cache of the application, and falls back to `import()` for ES modules that
- * cannot be required.
+ * cannot be required: those with top-level `await`, or any ES module on Node
+ * versions without `require(esm)`.
  */
 export class ServiceModuleLoader {
   readonly #require: NodeJS.Require;
 
-  private static hasErrorCode(error: unknown, code: string): boolean {
+  private static hasErrorCode(
+    error: unknown,
+    codes: readonly string[],
+  ): boolean {
     return (
       typeof error === 'object' &&
       error !== null &&
       'code' in error &&
-      error.code === code
+      typeof error.code === 'string' &&
+      codes.includes(error.code)
     );
   }
 
   public static isModuleNotFound(error: unknown): boolean {
-    return ServiceModuleLoader.hasErrorCode(error, MODULE_NOT_FOUND_ERROR_CODE);
+    return ServiceModuleLoader.hasErrorCode(error, [
+      MODULE_NOT_FOUND_ERROR_CODE,
+    ]);
   }
 
   constructor(baseDirectory: string) {
@@ -36,7 +46,7 @@ export class ServiceModuleLoader {
     try {
       return this.#require(specifier);
     } catch (error: unknown) {
-      if (!ServiceModuleLoader.hasErrorCode(error, ESM_REQUIRE_ERROR_CODE)) {
+      if (!ServiceModuleLoader.hasErrorCode(error, ESM_REQUIRE_ERROR_CODES)) {
         throw error;
       }
 
