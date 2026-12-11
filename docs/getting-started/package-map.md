@@ -22,7 +22,7 @@ Bootstrap code chooses adapters.
 | Lifecycle             | `@haskou/ddd-kernel/lifecycle`            | Runtime and initializer contracts.                                                                   |
 | Kernel contracts      | `@haskou/ddd-kernel/contracts/kernel`     | `KernelConsumer`, `KernelRoute`, `KernelLogger`, middleware and shutdown contracts.                  |
 
-`dotenv`, `node-dependency-injection` and `fs-extra` are package dependencies
+`dotenv` and `node-dependency-injection` are package dependencies
 because the core environment and DI implementations use them directly.
 Applications do not install them separately.
 

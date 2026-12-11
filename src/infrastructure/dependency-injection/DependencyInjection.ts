@@ -1,10 +1,10 @@
-import fs from 'fs-extra';
 import {
   Autowire,
   ContainerBuilder,
   ServiceFile,
   YamlFileLoader,
 } from 'node-dependency-injection';
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { ServiceResolver } from '../../contracts/index.js';
@@ -66,7 +66,7 @@ export class DependencyInjection implements ServiceResolver {
   }
 
   private async ensureFolderExists(filePath: string): Promise<void> {
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await mkdir(path.dirname(filePath), { recursive: true });
   }
 
   private getServiceClassName(serviceName: unknown): string | undefined {

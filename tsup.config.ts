@@ -36,7 +36,6 @@ export default defineConfig({
     'amqplib',
     'dotenv',
     'express',
-    'fs-extra',
     'mongodb',
     'node-cron',
     'node-dependency-injection',
