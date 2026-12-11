@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 
 async function createPackageFixture() {
@@ -78,6 +79,7 @@ test('runs a TypeScript runtime fixture through ts-node with public subpaths', a
   await writeFile(
     path.join(temporaryDirectory, 'index.ts'),
     `
+      import { fileURLToPath } from 'node:url';
       import Kernel from '@haskou/ddd-kernel';
       import { DomainEventPublisher } from '@haskou/ddd-kernel/domain';
       import { Consumer } from '@haskou/ddd-kernel/adapters/pubsub';
@@ -91,8 +93,8 @@ test('runs a TypeScript runtime fixture through ts-node with public subpaths', a
         environmentSchema: {
           HTTP_PORT: { defaultValue: 3000, type: 'number' },
         } as const,
-        servicesYamlPath: new URL('services.yaml', import.meta.url).pathname,
-        sourceDirectory: new URL('src', import.meta.url).pathname,
+        servicesYamlPath: fileURLToPath(new URL('services.yaml', import.meta.url)),
+        sourceDirectory: fileURLToPath(new URL('src', import.meta.url)),
       });
 
       kernel.loadEnvironmentVariables('');
@@ -117,7 +119,7 @@ test('runs a TypeScript runtime fixture through ts-node with public subpaths', a
   const result = await runNode(
     [
       '--loader',
-      path.resolve('node_modules/ts-node/esm.mjs'),
+      pathToFileURL(path.resolve('node_modules/ts-node/esm.mjs')).href,
       path.join(temporaryDirectory, 'index.ts'),
     ],
     temporaryDirectory,
