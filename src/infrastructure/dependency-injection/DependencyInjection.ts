@@ -1,25 +1,22 @@
-import fs from 'fs-extra';
-import {
-  Autowire,
-  ContainerBuilder,
-  ServiceFile,
-  YamlFileLoader,
-} from 'node-dependency-injection';
 import path from 'node:path';
 
 import type { ServiceResolver } from '../../contracts/index.js';
-import type { AutowireInternals } from './AutowireInternals.js';
-import type { ContainerInternals } from './ContainerInternals.js';
-import type { DefinitionMetadata } from './DefinitionMetadata.js';
+import type { ServiceConstructor } from './container/ServiceConstructor.js';
+import type { ServiceDefinition } from './container/ServiceDefinition.js';
 import type { DependencyInjectionOptions } from './DependencyInjectionOptions.js';
 import type { DependencyOverride } from './DependencyOverride.js';
 
-import { AutowireWarningFilter } from './AutowireWarningFilter.js';
+import { ServiceAutowirer } from './container/autowire/ServiceAutowirer.js';
+import { FrozenServiceContainerError } from './container/errors/FrozenServiceContainerError.js';
+import { ServiceContainer } from './container/ServiceContainer.js';
+import { ServiceId } from './container/ServiceId.js';
+import { ServiceReference } from './container/ServiceReference.js';
+import { ServicesYamlLoader } from './container/yaml/ServicesYamlLoader.js';
+import { ServicesYamlWriter } from './container/yaml/ServicesYamlWriter.js';
 
 export class DependencyInjection implements ServiceResolver {
   private static configuredInstance: DependencyInjection | undefined;
-  private loader: YamlFileLoader | undefined;
-  private readonly container: ContainerBuilder;
+  private readonly container = new ServiceContainer();
   private readonly overrideTokenIds = new Map<unknown, string>();
 
   public static configure(
@@ -49,24 +46,22 @@ export class DependencyInjection implements ServiceResolver {
       ),
       sourceDirectory: path.resolve(process.cwd(), 'src'),
     },
-  ) {
-    this.container = new ContainerBuilder(false, this.options.sourceDirectory);
+  ) {}
+
+  private get definitions(): ReadonlyMap<string, ServiceDefinition> {
+    return this.container.definitions;
   }
 
-  private get definitions(): Map<string, DefinitionMetadata> {
-    const container = this.container as unknown as ContainerInternals;
-
-    return container._definitions || new Map();
+  private get aliases(): ReadonlyMap<string, string> {
+    return this.container.aliases;
   }
 
-  private get aliases(): Map<string, string> {
-    const container = this.container as unknown as ContainerInternals;
-
-    return container._alias || new Map();
+  private get servicesYamlPath(): string {
+    return path.resolve(this.options.servicesYamlPath);
   }
 
-  private async ensureFolderExists(filePath: string): Promise<void> {
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
+  private get sourceDirectory(): string {
+    return path.resolve(this.options.sourceDirectory);
   }
 
   private getServiceClassName(serviceName: unknown): string | undefined {
@@ -87,42 +82,20 @@ export class DependencyInjection implements ServiceResolver {
   }
 
   private ensureSyntheticService(id: string, value: unknown): void {
-    const definition = this.container.register(id);
-
-    definition.public = true;
-    definition.synthetic = true;
+    this.container.register(id);
     this.container.set(id, value);
   }
 
   private idNamesService(id: string, serviceClassName: string): boolean {
-    return path.posix.basename(id) === serviceClassName;
-  }
-
-  private getReferenceId(value: unknown): string | undefined {
-    if (
-      typeof value === 'object' &&
-      value !== null &&
-      'id' in value &&
-      typeof value.id === 'string'
-    ) {
-      return value.id;
-    }
-
-    return undefined;
+    return ServiceId.namesClass(id, serviceClassName);
   }
 
   private getDefinitionArgumentReferences(
-    definition: DefinitionMetadata,
+    definition: ServiceDefinition,
   ): string[] {
-    return [
-      ...(definition._args ?? []),
-      ...(definition._appendArgs ?? []),
-      ...(definition._overrideArgs ?? []),
-    ].flatMap((argument) => {
-      const referenceId = this.getReferenceId(argument);
-
-      return referenceId ? [referenceId] : [];
-    });
+    return definition.allArguments.flatMap((argument) =>
+      argument instanceof ServiceReference ? [argument.id] : [],
+    );
   }
 
   private findConcreteChildServiceId(serviceName: unknown): string | undefined {
@@ -133,11 +106,11 @@ export class DependencyInjection implements ServiceResolver {
     }
 
     const matches = [...this.definitions.entries()]
-      .filter(([, definition]) => definition._abstract !== true)
+      .filter(([, definition]) => !definition.abstract)
       .filter(
         ([, definition]) =>
-          definition._parent &&
-          this.idNamesService(definition._parent, serviceClassName),
+          definition.parent !== null &&
+          this.idNamesService(definition.parent, serviceClassName),
       )
       .map(([id]) => id);
 
@@ -210,7 +183,7 @@ export class DependencyInjection implements ServiceResolver {
   }
 
   private getOverrideClassServiceId(
-    ClassDefinition: new () => unknown,
+    ClassDefinition: ServiceConstructor,
   ): string {
     const registeredServiceId = this.findRegisteredServiceId(ClassDefinition);
 
@@ -277,69 +250,57 @@ export class DependencyInjection implements ServiceResolver {
     }
   }
 
-  private trackAutowireAliasIds(autowire: Autowire): Set<string> {
-    const internals = autowire as unknown as AutowireInternals;
-    const createServiceId = internals._getLegacyServiceId.bind(autowire);
-    const aliasIds = new Set<string>();
-
-    internals._getLegacyServiceId = async (...args) => {
-      const id = await createServiceId(...args);
-
-      if (!this.container.hasAlias(id) && !this.container.hasDefinition(id)) {
-        aliasIds.add(id);
-      }
-
-      return id;
-    };
-
-    return aliasIds;
-  }
-
-  private async processAutowire(autowire: Autowire): Promise<void> {
-    const previousLogger = this.container.logger;
-    const autowireAliasIds = this.trackAutowireAliasIds(autowire);
-
-    this.container.logger = new AutowireWarningFilter(previousLogger);
-
-    try {
-      await autowire.process();
-    } finally {
-      this.container.logger = previousLogger;
-    }
-
-    for (const id of autowireAliasIds) {
-      this.aliases.delete(id);
-    }
-  }
-
   private registerParentAliases(): void {
     for (const [id, definition] of this.definitions.entries()) {
-      if (definition._abstract === true || !definition._parent) {
+      if (definition.abstract || definition.parent === null) {
         continue;
       }
 
-      this.container.setAlias(definition._parent, id);
+      this.container.setAlias(definition.parent, id);
     }
   }
 
-  public async compile(): Promise<void> {
-    if (this.options.containerBuild) {
-      await this.ensureFolderExists(this.options.servicesYamlPath);
-      const autowire = new Autowire(this.container);
-
-      autowire.serviceFile = new ServiceFile(
-        this.options.servicesYamlPath,
-        false,
-      );
-      await this.processAutowire(autowire);
-    } else {
-      this.loader = new YamlFileLoader(this.container);
-      await this.loader.load(this.options.servicesYamlPath);
-    }
-
+  private async buildContainer(writer: ServicesYamlWriter): Promise<void> {
+    await new ServiceAutowirer(this.container, this.sourceDirectory).process();
     this.registerParentAliases();
+
+    const servicesYaml = writer.toYaml(this.container);
+
+    await this.compileContainer();
+    await writer.write(this.servicesYamlPath, servicesYaml);
+  }
+
+  private async compileContainer(): Promise<void> {
     this.applyOverrides();
     await this.container.compile();
+  }
+
+  private async loadContainer(): Promise<void> {
+    await new ServicesYamlLoader(this.container, this.sourceDirectory).load(
+      this.servicesYamlPath,
+    );
+    this.registerParentAliases();
+    await this.compileContainer();
+  }
+
+  /**
+   * Builds or loads the container, applies the overrides and compiles it. A
+   * generated `services.yaml` is written only once the container compiles,
+   * and without the overrides. Compiling again is a no-op, unless overrides
+   * would have to be registered in the compiled container.
+   */
+  public async compile(): Promise<void> {
+    if (this.container.frozen) {
+      if ((this.options.overrides ?? []).length > 0) {
+        throw new FrozenServiceContainerError();
+      }
+
+      return;
+    }
+
+    await (this.options.containerBuild
+      ? this.buildContainer(new ServicesYamlWriter())
+      : this.loadContainer());
   }
 
   public getService<T>(serviceName: unknown): T {
@@ -367,8 +328,7 @@ export class DependencyInjection implements ServiceResolver {
       return this.container.get<T>(registeredServiceId);
     }
 
-    // NDI 4 types only string IDs, but still resolves constructors and validates other tokens at runtime.
-    return this.container.get<T>(serviceName as string);
+    return this.container.get<T>(serviceName);
   }
 
   public hasService(serviceName: unknown): boolean {

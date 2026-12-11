@@ -1,7 +1,10 @@
-import type { Logger } from 'node-dependency-injection';
+import type { ServiceLogger } from './container/ServiceLogger.js';
 
-export class AutowireWarningFilter implements Logger {
-  constructor(private readonly logger: Logger) {}
+/**
+ * @deprecated The built-in autowire no longer emits the warnings this filter ignores.
+ */
+export class AutowireWarningFilter implements ServiceLogger {
+  constructor(private readonly logger: ServiceLogger) {}
 
   private isIgnorableAutowireWarning(message: string): boolean {
     return (

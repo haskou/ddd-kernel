@@ -43,8 +43,8 @@ checks the kernel container without resolving the service. If the class itself i
 not registered, the adapter creates and caches a plain controller instance
 instead of forcing every external controller to be a DI service.
 
-That avoids the “service is not registered” warning that
-`node-dependency-injection` emits when a missing service is resolved directly.
+That avoids resolving missing services directly, which would throw a
+`ServiceNotFoundError`.
 Registered controllers still resolve through DI. Dependency errors raised while
 resolving a registered controller are rethrown, so missing constructor
 dependencies, broken factories and other container failures remain visible.
