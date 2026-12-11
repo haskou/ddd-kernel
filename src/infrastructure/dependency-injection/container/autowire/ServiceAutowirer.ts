@@ -25,23 +25,6 @@ const TSCONFIG_FILE = 'tsconfig.json';
  * and the first class implementing an imported type is aliased to it.
  */
 export class ServiceAutowirer {
-  /**
-   * Classes are registered in the order node-dependency-injection finished
-   * resolving them: the fewer imported types a class resolves, the sooner.
-   * That order decides which class an ambiguous alias names: the first class
-   * implementing a type and the last class extending an abstract parent.
-   */
-  private static countResolvedImports({
-    exportedClass,
-  }: AutowiredClass): number {
-    return (
-      exportedClass.constructorParameters.filter(({ typeName }) => typeName)
-        .length +
-      exportedClass.implementedTypeNames.length +
-      Number(exportedClass.superClassName !== undefined)
-    );
-  }
-
   constructor(
     private readonly container: ServiceContainer,
     private readonly sourceDirectory: string,
@@ -172,11 +155,11 @@ export class ServiceAutowirer {
       }
     }
 
-    for (const autowiredClass of autowiredClasses.sort(
-      (left, right) =>
-        ServiceAutowirer.countResolvedImports(left) -
-        ServiceAutowirer.countResolvedImports(right),
-    )) {
+    // Files are registered in path order, the order node-dependency-injection
+    // gave when patched to walk sources sequentially by name. It decides which
+    // class an ambiguous alias names: the first class implementing a type and
+    // the last class extending an abstract parent.
+    for (const autowiredClass of autowiredClasses) {
       this.register(autowiredClass, idResolver);
     }
   }

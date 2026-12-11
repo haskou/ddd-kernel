@@ -371,7 +371,7 @@ test('references dependencies imported from outside the source directory by thei
   assert.equal(existsSync(servicesYamlPath), false);
 });
 
-test('picks ambiguous aliases in the order node-dependency-injection did', async () => {
+test('picks ambiguous aliases by source path', async () => {
   const { services } = await buildContainer({
     'src/application/AAuditedFinder.ts': [
       "import AuditedService from './base/AuditedService.ts';",
@@ -402,10 +402,10 @@ test('picks ambiguous aliases in the order node-dependency-injection did', async
     ],
   });
 
-  assert.equal(services['domain/Clock'], '@infrastructure/AnotherClock');
+  assert.equal(services['domain/Clock'], '@infrastructure/ACachedClock');
   assert.equal(
     services['application/base/AuditedService'],
-    '@application/AAuditedFinder',
+    '@application/AuditedUserFinder',
   );
 });
 

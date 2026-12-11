@@ -185,11 +185,10 @@ application's `typescript` package and reads `compilerOptions.paths` and
 does not need `typescript`. The file is written only once the container
 compiles, so a wiring error does not overwrite a working file.
 
-When several classes implement the same type, the type is aliased to the class
-that resolves the fewest imported types, the order `node-dependency-injection`
-used. When several classes extend the same abstract class, the abstract class is
-aliased to the one that resolves the most. Use an override to choose another
-implementation explicitly.
+When several classes implement the same type, the type is aliased to the first
+one by source path. When several classes extend the same abstract class, the
+abstract class is aliased to the last one by source path. Use an override to
+choose another implementation explicitly.
 
 Aliases are followed until they name a definition, so a type implemented by an
 abstract class resolves to that class' implementation. Children receive the
