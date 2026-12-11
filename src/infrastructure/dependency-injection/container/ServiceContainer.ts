@@ -5,14 +5,17 @@ import { FrozenServiceContainerError } from './errors/FrozenServiceContainerErro
 import { InvalidServiceRequestError } from './errors/InvalidServiceRequestError.js';
 import { ServiceNotFoundError } from './errors/ServiceNotFoundError.js';
 import { ServiceDefinition } from './ServiceDefinition.js';
+import { ServiceGraphValidator } from './ServiceGraphValidator.js';
 import { ServiceInstanceResolver } from './ServiceInstanceResolver.js';
 
 /**
  * Registry of service definitions and aliases.
  *
  * Definitions can be registered until the container is compiled. Compiling
- * instantiates every non-lazy, non-abstract service, so wiring errors surface
- * at startup instead of on first use.
+ * validates the wiring of every non-lazy service, so missing references,
+ * cycles and invalid parents surface at startup. Instances are created when
+ * they are first requested, so classes that are not services, such as
+ * entities or value objects, are never constructed by the container.
  */
 export class ServiceContainer {
   readonly #aliases = new Map<string, string>();
@@ -58,12 +61,14 @@ export class ServiceContainer {
   }
 
   public compile(): Promise<void> {
-    if (!this.#frozen) {
-      this.#resolver.instantiateEagerServices();
-      this.#frozen = true;
-    }
+    return new Promise((resolve) => {
+      if (!this.#frozen) {
+        new ServiceGraphValidator(this.#definitions, this.#aliases).validate();
+        this.#frozen = true;
+      }
 
-    return Promise.resolve();
+      resolve();
+    });
   }
 
   public get<T = unknown>(request: unknown): T {

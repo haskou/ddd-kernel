@@ -2,45 +2,27 @@ import type { ServiceDefinition } from './ServiceDefinition.js';
 
 import { AbstractServiceError } from './errors/AbstractServiceError.js';
 import { CircularServiceReferenceError } from './errors/CircularServiceReferenceError.js';
-import { NotAbstractParentServiceError } from './errors/NotAbstractParentServiceError.js';
 import { PrivateServiceError } from './errors/PrivateServiceError.js';
 import { ServiceNotFoundError } from './errors/ServiceNotFoundError.js';
+import { ServiceDefinitionArguments } from './ServiceDefinitionArguments.js';
 import { ServiceReference } from './ServiceReference.js';
 
 /**
- * Builds and caches service instances from registered definitions.
+ * Builds service instances on demand and caches shared ones.
  *
- * Aliases are followed a single hop, constructor arguments are resolved in
- * declaration order and abstract parents contribute their arguments after the
- * child arguments.
+ * Aliases are followed a single hop and constructor arguments are resolved in
+ * declaration order, followed by the arguments of the abstract parent.
  */
 export class ServiceInstanceResolver {
+  readonly #arguments: ServiceDefinitionArguments;
   readonly #resolutionPath: string[] = [];
 
   constructor(
     private readonly definitions: ReadonlyMap<string, ServiceDefinition>,
     private readonly aliases: ReadonlyMap<string, string>,
     private readonly instances: Map<string, unknown>,
-  ) {}
-
-  private getParentArguments(
-    definition: ServiceDefinition,
-  ): readonly unknown[] {
-    if (!definition.parent) {
-      return [];
-    }
-
-    const parentDefinition = this.definitions.get(definition.parent);
-
-    if (!parentDefinition) {
-      return [];
-    }
-
-    if (!parentDefinition.abstract) {
-      throw new NotAbstractParentServiceError(definition.parent);
-    }
-
-    return parentDefinition.appendArgs;
+  ) {
+    this.#arguments = new ServiceDefinitionArguments(definitions);
   }
 
   private getResolvableDefinition(
@@ -93,10 +75,9 @@ export class ServiceInstanceResolver {
     this.#resolutionPath.push(serviceId);
 
     try {
-      const dependencies = [
-        ...definition.args,
-        ...this.getParentArguments(definition),
-      ].map((argument) => this.resolveArgument(argument));
+      const dependencies = this.#arguments
+        .of(definition)
+        .map((argument) => this.resolveArgument(argument));
 
       return definition.serviceClass
         ? Reflect.construct(definition.serviceClass, dependencies)
@@ -116,25 +97,6 @@ export class ServiceInstanceResolver {
     }
 
     return this.resolve(argument.id, true);
-  }
-
-  public instantiateEagerServices(): void {
-    for (const [serviceId, definition] of this.definitions) {
-      if (
-        this.instances.has(serviceId) ||
-        definition.lazy ||
-        definition.abstract
-      ) {
-        continue;
-      }
-
-      this.instances.set(
-        serviceId,
-        definition.synthetic
-          ? undefined
-          : this.instantiate(serviceId, definition),
-      );
-    }
   }
 
   public resolve(serviceId: string, asDependency = false): unknown {
