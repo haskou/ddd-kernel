@@ -25,6 +25,19 @@ export default class UserByIdFinder {
 }
 ```
 
+Entities, value objects, domain errors and other classes that are not services
+should be named exports. Every default-exported class is registered and
+instantiated when the container compiles, so an entity exported as default
+would be built without its real arguments:
+
+```ts
+export class User extends AggregateRoot {
+  constructor(private readonly id: UserId) {
+    super();
+  }
+}
+```
+
 You normally do not call `registerFactory`. The generated `services.yaml` is the
 composition metadata.
 
