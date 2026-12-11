@@ -8,7 +8,7 @@ import { DefaultSchedulerErrorPolicy } from './DefaultSchedulerErrorPolicy.js';
 import { InvalidParseCronExpressionError } from './InvalidParseCronExpressionError.js';
 
 export abstract class Scheduler {
-  private executing = false;
+  #executing = false;
 
   constructor(
     private readonly errorPolicy: SchedulerErrorPolicy = new DefaultSchedulerErrorPolicy(),
@@ -35,11 +35,11 @@ export abstract class Scheduler {
   }
 
   public async runOnce(): Promise<void> {
-    if (this.executing) {
+    if (this.#executing) {
       return;
     }
 
-    this.executing = true;
+    this.#executing = true;
 
     try {
       Kernel.logger?.debug?.(`Scheduler: Executing ${this.getProcessName()}`);
@@ -51,7 +51,7 @@ export abstract class Scheduler {
 
       await this.errorPolicy.handle(error, this);
     } finally {
-      this.executing = false;
+      this.#executing = false;
     }
   }
 
