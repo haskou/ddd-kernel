@@ -1,11 +1,11 @@
 ---
 name: haskou-ddd-kernel
-description: Use when working in a TypeScript project that depends on @haskou/ddd-kernel or node-dependency-injection, or when the codebase uses Kernel.di, generated services.yaml metadata, or class-based container resolution.
+description: Use when working in a TypeScript project that depends on @haskou/ddd-kernel, or when the codebase uses Kernel.di, generated services.yaml metadata, or class-based container resolution.
 ---
 
 # @haskou/ddd-kernel dependency injection
 
-Apply these conventions only when the project uses `@haskou/ddd-kernel`, `node-dependency-injection`, or already follows the same generated-container pattern.
+Apply these conventions only when the project uses `@haskou/ddd-kernel` or already follows the same generated-container pattern.
 
 ## Boundaries
 
@@ -23,7 +23,7 @@ Apply these conventions only when the project uses `@haskou/ddd-kernel`, `node-d
 
 ## `@haskou/ddd-kernel`
 
-`@haskou/ddd-kernel` wraps `node-dependency-injection` and supports class-based resolution.
+`@haskou/ddd-kernel` ships its own dependency injection container, which generates `services.yaml` from the sources and supports class-based resolution.
 
 - Use `Kernel.di.getService(...)`, `kernel.di.getService(...)`, or an existing base-class `this.get(...)` only at composition/resolution boundaries.
 - Do not pass `Kernel.di` into ordinary services, consumers, schedulers, or domain/application objects.
